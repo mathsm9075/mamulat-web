@@ -1,0 +1,41 @@
+name: Assemble verified Mamulat web deployment
+on:
+  push:
+    branches: [deploy/web-v65-transfer]
+    paths: [.github/workflows/assemble_verified_web.yml]
+permissions:
+  contents: write
+jobs:
+  assemble:
+    if: github.repository == 'mathsm9075/mamulat-web' && github.ref == 'refs/heads/deploy/web-v65-transfer'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Assemble and verify approved compiled files
+        run: |
+          set -euo pipefail
+          dest="$RUNNER_TEMP/verified-web"
+          mkdir "$dest"
+          cat .transfer/part-* > "$dest/main.dart.js"
+          cp flutter_bootstrap.js flutter_service_worker.js version.json "$dest/"
+          cd "$dest"
+          test "$(git hash-object main.dart.js)" = 329b725c4aa94849b06dd229d0d4abafd8cc885c
+          test "$(git hash-object flutter_bootstrap.js)" = 47304bdff03f51df07b6c06732eded514e6dcc30
+          test "$(git hash-object flutter_service_worker.js)" = 82c96a4316792163e49fb112f6f5a5598cb13ed2
+          test "$(git hash-object version.json)" = b52c46ff86941e9a567058e3b9674720a82ed3cc
+      - name: Create clean deployment commit without transfer files
+        run: |
+          set -euo pipefail
+          old=2ac2a1fe83d0b58d9ee08272328e0dd97a3edfde
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$old"
+          git checkout --detach "$old"
+          cp "$RUNNER_TEMP/verified-web/"* .
+          git add main.dart.js flutter_bootstrap.js flutter_service_worker.js version.json
+          git config user.name "Mamulat Release"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Deploy verified web v6.5.900 with desktop layout and access codes"
+          test "$(git diff --name-only "$old" HEAD | sort)" = "$(printf '%s\n' flutter_bootstrap.js flutter_service_worker.js main.dart.js version.json)"
+          git push origin HEAD:refs/heads/deploy/web-v65-verified
+          echo "Verified deployment commit: $(git rev-parse HEAD)"
